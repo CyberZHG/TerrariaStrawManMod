@@ -1,0 +1,10 @@
+# C#
+bin
+obj
+
+# IDE
+.idea
+.vs
+
+# MacOS
+.DS_Store

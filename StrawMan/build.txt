@@ -1,0 +1,4 @@
+displayName = Straw Man
+author = cyberzhg
+version = 1.0
+description = A placeable straw man that, once activated, monsters and bosses may target and stay locked onto.

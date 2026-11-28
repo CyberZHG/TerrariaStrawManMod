@@ -1,0 +1,24 @@
+Items: {
+	StrawManItem: {
+		DisplayName: 稻草人
+		Tooltip: 放置在地面上，右键激活后可能会吸引怪物攻击。
+	}
+}
+
+Tiles.StrawManTile.MapEntry: 稻草人
+
+HoverText: {
+	Unactivated: 未激活
+	Activated: 已激活
+}
+
+Configs: {
+	StrawManConfig: {
+		DisplayName: 稻草人设置
+
+		DecoyAggro: {
+			Label: 稻草人仇恨值
+			Tooltip: 怪物优先攻击稻草人而非附近真实玩家的程度。
+		}
+	}
+}

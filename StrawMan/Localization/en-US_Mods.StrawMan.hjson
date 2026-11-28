@@ -1,0 +1,24 @@
+Items: {
+	StrawManItem: {
+		DisplayName: Straw Man
+		Tooltip: Place it on the ground, then right-click to activate. Monsters may attack it.
+	}
+}
+
+Tiles.StrawManTile.MapEntry: Straw Man
+
+HoverText: {
+	Unactivated: Unactivated
+	Activated: Activated
+}
+
+Configs: {
+	StrawManConfig: {
+		DisplayName: Straw Man Settings
+
+		DecoyAggro: {
+			Label: Straw Man Aggro
+			Tooltip: How strongly monsters prefer the straw man over nearby real players.
+		}
+	}
+}
