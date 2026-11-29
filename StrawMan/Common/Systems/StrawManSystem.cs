@@ -19,7 +19,12 @@ public class StrawManSystem : ModSystem
     private const int DamageTextCooldown = 5;
 
     private readonly Dictionary<Point16, int> decoys = new();
+    private readonly Dictionary<int, Player> decoyPlayers = new();
     private readonly Dictionary<Point16, int> damageTextCooldowns = new();
+
+    // Published snapshot of active decoy slots, safe to read from the server network thread.
+    private static volatile int[] decoySlotSnapshot = System.Array.Empty<int>();
+    public static int[] DecoySlotSnapshot => decoySlotSnapshot;
 
     public static StrawManSystem Instance => ModContent.GetInstance<StrawManSystem>();
 
@@ -56,17 +61,34 @@ public class StrawManSystem : ModSystem
 
     public void HandleToggleRequest(Point16 origin) => ToggleAuthoritative(origin);
 
-    public void HandleSetState(Point16 origin, bool activated)
+    public void HandleSetState(Point16 origin, bool activated, int slot)
     {
         if (activated)
         {
-            decoys[origin] = -1;
+            if (decoys.ContainsKey(origin))
+            {
+                return;
+            }
+            if (slot >= 0 && slot < Main.maxPlayers)
+            {
+                InstallDecoy(slot, AnchorPosition(origin));
+                decoys[origin] = slot;
+            }
+            else
+            {
+                decoys[origin] = -1;
+            }
         }
         else
         {
-            decoys.Remove(origin);
+            if (decoys.TryGetValue(origin, out int existing))
+            {
+                ClearSlot(existing); // no-op for -1
+                decoys.Remove(origin);
+            }
             damageTextCooldowns.Remove(origin);
         }
+        RefreshSnapshot();
     }
 
     public void HandleFullSyncRequest(int toClient)
@@ -114,8 +136,14 @@ public class StrawManSystem : ModSystem
             return false;
         }
 
-        Vector2 anchor = AnchorPosition(origin);
+        InstallDecoy(slot, AnchorPosition(origin));
+        decoys[origin] = slot;
+        RefreshSnapshot();
+        return true;
+    }
 
+    private void InstallDecoy(int slot, Vector2 anchor)
+    {
         Player p = new Player { whoAmI = slot };
         p.name = "";
         p.width = 20;
@@ -136,9 +164,7 @@ public class StrawManSystem : ModSystem
 
         p.active = false;
         Main.player[slot] = p;
-
-        decoys[origin] = slot;
-        return true;
+        decoyPlayers[slot] = p;
     }
 
     private void DeactivateAuthoritative(Point16 origin)
@@ -148,6 +174,7 @@ public class StrawManSystem : ModSystem
             ClearSlot(slot);
             decoys.Remove(origin);
             damageTextCooldowns.Remove(origin);
+            RefreshSnapshot();
         }
     }
 
@@ -157,35 +184,30 @@ public class StrawManSystem : ModSystem
         {
             return;
         }
+        bool activated = IsActivated(origin);
         ModPacket packet = Mod.GetPacket();
         packet.Write(MsgSetState);
         packet.Write(origin.X);
         packet.Write(origin.Y);
-        packet.Write(IsActivated(origin));
+        packet.Write(activated);
+        if (activated)
+        {
+            packet.Write(decoys[origin]);
+        }
         packet.Send(toClient);
     }
 
-    // The decoy is marked active only during the NPC update phase.
     public override void PreUpdateNPCs()
     {
-        if (Main.netMode == NetmodeID.MultiplayerClient)
-        {
-            return;
-        }
-
         int aggro = StrawManConfig.Aggro;
         foreach (int slot in decoys.Values)
         {
-            if (slot < 0 || slot >= Main.maxPlayers)
-            {
-                continue;
-            }
-            Player p = Main.player[slot];
-            if (p == null || !p.GetModPlayer<StrawManDummyPlayer>().IsDecoy)
+            if (slot < 0 || slot >= Main.maxPlayers || !decoyPlayers.TryGetValue(slot, out Player p))
             {
                 continue;
             }
 
+            Main.player[slot] = p;
             p.active = true;
             p.dead = false;
             p.ghost = false;
@@ -199,15 +221,17 @@ public class StrawManSystem : ModSystem
         }
     }
 
+    // On the server the decoy stays active full-time so boss despawn checks always count it as a living player.
+    // Clients/single-player hide it again outside the NPC phase so it never renders or shows on hover.
     public override void PostUpdateNPCs()
     {
-        if (Main.netMode == NetmodeID.MultiplayerClient)
+        if (Main.netMode == NetmodeID.Server)
         {
             return;
         }
         foreach (int slot in decoys.Values)
         {
-            if (slot >= 0 && slot < Main.maxPlayers)
+            if (slot >= 0 && slot < Main.maxPlayers && decoyPlayers.ContainsKey(slot))
             {
                 Main.player[slot].active = false;
             }
@@ -290,7 +314,7 @@ public class StrawManSystem : ModSystem
 
     private int FindFreeSlot()
     {
-        for (int i = 0; i < Main.maxPlayers; i++)
+        for (int i = Main.maxPlayers - 2; i >= 0; i--)
         {
             if (i == Main.myPlayer || decoys.ContainsValue(i))
             {
@@ -305,17 +329,18 @@ public class StrawManSystem : ModSystem
         return -1;
     }
 
-    private static void ClearSlot(int slot)
+    private void ClearSlot(int slot)
     {
         if (slot < 0 || slot >= Main.maxPlayers)
         {
             return;
         }
+        decoyPlayers.Remove(slot);
         Main.player[slot].active = false;
         Main.player[slot] = new Player();
     }
 
-    public List<int> ActiveDecoySlots()
+    private void RefreshSnapshot()
     {
         List<int> slots = new();
         foreach (int slot in decoys.Values)
@@ -325,7 +350,7 @@ public class StrawManSystem : ModSystem
                 slots.Add(slot);
             }
         }
-        return slots;
+        decoySlotSnapshot = slots.ToArray();
     }
 
     public override void OnWorldUnload()
@@ -335,6 +360,8 @@ public class StrawManSystem : ModSystem
             ClearSlot(slot);
         }
         decoys.Clear();
+        decoyPlayers.Clear();
         damageTextCooldowns.Clear();
+        RefreshSnapshot();
     }
 }

@@ -29,9 +29,10 @@ public class StrawMan : Mod
             {
                 var origin = new Point16(reader.ReadInt16(), reader.ReadInt16());
                 bool activated = reader.ReadBoolean();
+                int slot = activated ? reader.ReadInt32() : -1;
                 if (Main.netMode == NetmodeID.MultiplayerClient)
                 {
-                    system.HandleSetState(origin, activated);
+                    system.HandleSetState(origin, activated, slot);
                 }
                 break;
             }

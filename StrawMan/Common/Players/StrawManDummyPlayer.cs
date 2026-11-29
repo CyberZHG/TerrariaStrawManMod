@@ -22,6 +22,30 @@ public class StrawManDummyPlayer : ModPlayer
         return false;
     }
 
+    public override void PreUpdate()
+    {
+        if (!IsDecoy)
+        {
+            return;
+        }
+        Player.position = Anchor;
+        Player.velocity = Vector2.Zero;
+        Player.gravDir = 1f;
+        Player.dead = false;
+        Player.statLife = Player.statLifeMax2;
+        Player.breath = Player.breathMax;
+    }
+
+    public override void PostUpdate()
+    {
+        if (!IsDecoy)
+        {
+            return;
+        }
+        Player.position = Anchor;
+        Player.velocity = Vector2.Zero;
+    }
+
     public override void HideDrawLayers(PlayerDrawSet drawInfo)
     {
         if (!IsDecoy)
